@@ -112,7 +112,7 @@ Files use the `.studysheet.json` extension:
 ```
 
 - Exports contain no internal ids. Every import creates a new sheet with fresh ids, so importing the same file twice never overwrites anything.
-- Imports are validated field by field. Malformed files raise a `StudysheetFileError` with a readable message, which the home page shows.
+- Imports are validated with a Zod schema (`studysheetFileSchema`). Malformed files raise a `StudysheetFileError` with a readable message, which the home page shows.
 - Downloads are generated in the browser with a `Blob` and an object URL (`lib/download.ts`).
 - A sample file is in `examples/`.
 

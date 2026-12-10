@@ -45,10 +45,12 @@ describe('serializeStudysheet / parseStudysheetFile', () => {
 
   it.each([
     ['not json', 'not valid JSON'],
+    ['[1, 2]', 'not an Examlet studysheet'],
     ['{"format":"other"}', 'not an Examlet studysheet'],
     ['{"format":"examlet.studysheet","version":99}', 'Unsupported'],
     ['{"format":"examlet.studysheet","version":1,"studysheet":{"title":"x"}}', 'missing its title or cards'],
     ['{"format":"examlet.studysheet","version":1,"studysheet":{"title":"x","cards":[{"term":1}]}}', 'Card 1'],
+    ['{"format":"examlet.studysheet","version":1,"studysheet":{"title":"x","cards":[{"term":"a","definition":"b"},{"term":"c"}]}}', 'Card 2'],
   ])('rejects %s', (input, message) => {
     expect(() => parseStudysheetFile(input)).toThrow(StudysheetFileError);
     expect(() => parseStudysheetFile(input)).toThrow(message);
@@ -58,6 +60,12 @@ describe('serializeStudysheet / parseStudysheetFile', () => {
     const text = JSON.stringify({ format: FILE_FORMAT, version: 1, studysheet: { title: '  ', cards: [] } });
 
     expect(parseStudysheetFile(text).sheet.title).toBe('Imported studysheet');
+  });
+
+  it('treats a missing or malformed description as empty', () => {
+    const text = JSON.stringify({ format: FILE_FORMAT, version: 1, studysheet: { title: 'x', description: 3, cards: [] } });
+
+    expect(parseStudysheetFile(text).sheet.description).toBe('');
   });
 });
 

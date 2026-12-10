@@ -3,6 +3,8 @@
  * carry no ids, so importing the same file twice creates two sheets
  * instead of overwriting one.
  */
+import { z } from 'zod';
+
 import { createId } from './id';
 import type { Card, Studysheet, StudysheetWithCards } from './types';
 
@@ -10,16 +12,34 @@ export const FILE_FORMAT = 'examlet.studysheet';
 export const FILE_VERSION = 1;
 export const FILE_EXTENSION = '.studysheet.json';
 
-export interface StudysheetFile {
-  format: typeof FILE_FORMAT;
-  version: typeof FILE_VERSION;
-  exportedAt: string;
-  studysheet: {
-    title: string;
-    description: string;
-    cards: { term: string; definition: string }[];
-  };
-}
+const NOT_A_STUDYSHEET = 'This is not an Examlet studysheet file.';
+const MISSING_TITLE_OR_CARDS = 'The studysheet is missing its title or cards.';
+
+/**
+ * Zod reports issues in the order of each object's keys, so the first issue
+ * is the most fundamental problem: wrong format before wrong version before
+ * a bad sheet before a bad card. Unknown keys are dropped.
+ */
+const studysheetFileSchema = z.object(
+  {
+    format: z.literal(FILE_FORMAT, { error: NOT_A_STUDYSHEET }),
+    version: z.literal(FILE_VERSION, {
+      error: (issue) => `Unsupported studysheet file version: ${String(issue.input)}.`,
+    }),
+    exportedAt: z.string().catch(''),
+    studysheet: z.object(
+      {
+        title: z.string({ error: MISSING_TITLE_OR_CARDS }),
+        description: z.string().catch(''),
+        cards: z.array(z.object({ term: z.string(), definition: z.string() }), { error: MISSING_TITLE_OR_CARDS }),
+      },
+      { error: MISSING_TITLE_OR_CARDS },
+    ),
+  },
+  { error: NOT_A_STUDYSHEET },
+);
+
+export type StudysheetFile = z.infer<typeof studysheetFileSchema>;
 
 export class StudysheetFileError extends Error {
   override name = 'StudysheetFileError';
@@ -85,38 +105,13 @@ export function fileNameFor(title: string): string {
 }
 
 function validate(raw: unknown): StudysheetFile {
-  if (!isRecord(raw) || raw.format !== FILE_FORMAT) {
-    throw new StudysheetFileError('This is not an Examlet studysheet file.');
+  const result = studysheetFileSchema.safeParse(raw);
+  if (result.success) return result.data;
+
+  const [issue] = result.error.issues;
+  const [, , cardIndex] = issue?.path ?? [];
+  if (typeof cardIndex === 'number') {
+    throw new StudysheetFileError(`Card ${cardIndex + 1} needs a text term and definition.`);
   }
-
-  if (raw.version !== FILE_VERSION) {
-    throw new StudysheetFileError(`Unsupported studysheet file version: ${String(raw.version)}.`);
-  }
-
-  const sheet = raw.studysheet;
-  if (!isRecord(sheet) || typeof sheet.title !== 'string' || !Array.isArray(sheet.cards)) {
-    throw new StudysheetFileError('The studysheet is missing its title or cards.');
-  }
-
-  const cards = sheet.cards.map((card, i) => {
-    if (!isRecord(card) || typeof card.term !== 'string' || typeof card.definition !== 'string') {
-      throw new StudysheetFileError(`Card ${i + 1} needs a text term and definition.`);
-    }
-    return { term: card.term, definition: card.definition };
-  });
-
-  return {
-    format: FILE_FORMAT,
-    version: FILE_VERSION,
-    exportedAt: typeof raw.exportedAt === 'string' ? raw.exportedAt : '',
-    studysheet: {
-      title: sheet.title,
-      description: typeof sheet.description === 'string' ? sheet.description : '',
-      cards,
-    },
-  };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  throw new StudysheetFileError(issue?.message ?? NOT_A_STUDYSHEET);
 }
