@@ -5,10 +5,11 @@
  */
 
 export const DEFAULT_DB_NAME = 'examlet';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export const SHEETS_STORE = 'studysheets';
 export const CARDS_STORE = 'cards';
+export const TOPICS_STORE = 'topics';
 export const CARDS_BY_SHEET_INDEX = 'bySheetId';
 
 /**
@@ -48,6 +49,11 @@ function upgrade(db: IDBDatabase): void {
   if (!db.objectStoreNames.contains(CARDS_STORE)) {
     const cards = db.createObjectStore(CARDS_STORE, { keyPath: 'id' });
     cards.createIndex(CARDS_BY_SHEET_INDEX, 'sheetId', { unique: false });
+  }
+
+  // Version 2: topics. Existing sheets have no `topicId` and stay unassigned.
+  if (!db.objectStoreNames.contains(TOPICS_STORE)) {
+    db.createObjectStore(TOPICS_STORE, { keyPath: 'id' });
   }
 }
 

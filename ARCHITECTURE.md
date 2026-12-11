@@ -14,7 +14,10 @@ Examlet is a flashcard app that runs entirely in the browser. It has no backend:
 │                  ├─ session.ts        study state machine│
 │                  ├─ latex.ts          math tokenizer     │
 │                  ├─ mathSymbols.ts    symbol palette     │
-│                  ├─ studysheetFile.ts import / export    │
+│                  ├─ studysheetFile.ts sheet files        │
+│                  ├─ topicFile.ts      topic files        │
+│                  ├─ importFiles.ts    import either kind │
+│                  ├─ topics.ts         topic grouping     │
 │                  ├─ editor.ts         editor draft logic │
 │                  ├─ routes.ts         hash routing       │
 │                  └─ repository.ts ──▶ db.ts ──▶ IndexedDB│
@@ -35,17 +38,20 @@ Dependencies flow downward only: pages → components/hooks → lib. Nothing in 
 
 ## Data model (`src/lib/types.ts`)
 
-- **Studysheet**: `{ id, title, description, createdAt, updatedAt }`. A named group such as "Modern Algebra Exam 2".
+- **Studysheet**: `{ id, title, description, createdAt, updatedAt, topicId? }`. A named group such as "Modern Algebra Exam 2". `topicId` is absent for sheets that belong to no topic, which includes every sheet saved before topics existed.
+- **Topic**: `{ id, name, description, createdAt, updatedAt }`. A collection of sheets such as "Modern Algebra". Membership lives on the sheet (`topicId`), so a sheet is in at most one topic and moving it is a single write.
 - **Card**: `{ id, sheetId, term, definition, position }`. `position` keeps the author's order.
 
 ## Storage (`src/lib/db.ts`, `src/lib/repository.ts`)
 
-- The database is `examlet` (schema version 1) with two object stores:
+- The database is `examlet` (schema version 2) with three object stores:
   - `studysheets`, keyed by `id`
   - `cards`, keyed by `id`, with a `bySheetId` index
+  - `topics`, keyed by `id` (added in version 2; upgrading from version 1 only creates this store, so existing sheets stay as they are and show up unassigned)
 - Cards have their own store instead of being embedded in the sheet. That way the home page can count cards through the index without loading every definition, and one large card doesn't force a rewrite of the whole sheet record.
 - `db.ts` is the only file that uses the raw IndexedDB API. It wraps requests and transactions in promises and holds the `onupgradeneeded` migrations. To change the schema, bump `DB_VERSION` and add an `if (oldVersion < N)` block.
-- `repository.ts` exposes a small `StudysheetRepository` interface: `listSummaries`, `get`, `save`, `delete`. `save` writes the sheet and replaces its cards in a single readwrite transaction, so a sheet is never stored half-updated.
+- `repository.ts` exposes a small `StudysheetRepository` interface: `listSummaries`, `get`, `save`, `delete` for sheets, and `listTopics`, `getTopic`, `saveTopic`, `deleteTopic`, `setSheetTopic`, `saveTopicWithSheets` for topics. `save` writes the sheet and replaces its cards in a single readwrite transaction, so a sheet is never stored half-updated. `deleteTopic` either deletes the topic's sheets or moves them back to the main list, in the same transaction as the topic.
+- `lib/topics.ts` splits sheets into topics and the main list (`partitionSheets`). A sheet whose `topicId` names a topic that no longer exists is shown in the main list, so a sheet can never become unreachable.
 - The repository reaches React through `RepositoryProvider` (`hooks/RepositoryContext.tsx`). Tests inject a repository backed by a uniquely named database through `fake-indexeddb`.
 - On startup, `requestPersistentStorage()` asks the browser not to evict the data under storage pressure. The browser may decline.
 - When another tab or window opens the database at a newer schema version (after an app update), this connection gets `versionchange`. It closes so the upgrade can go ahead, then reloads the page into the new version. A `blocked` open is not treated as an error, because it finishes once the older connections close.
@@ -73,6 +79,13 @@ selectors: currentCard, isComplete, scoreSession, missedCards
 - **Direction** (`term` or `definition`) only controls which field goes on the front of the `Flashcard`. It comes from the URL (`?show=definition`), so both modes can be linked and bookmarked.
 - When the deck is finished, `ScoreSummary` shows the percentage, the right and wrong counts, and the missed cards. "Retry missed" restarts the session with only those cards.
 - Keyboard: Space flips the card. Once the card is revealed, `1` marks it missed and `2` marks it correct.
+- The session UI lives in `components/StudySession.tsx` and is shared by `StudyPage` (one sheet) and `TopicStudyPage` (a topic).
+
+### Topic study
+
+- The topic page has a picker with a checkbox per sheet, all checked by default. Unchecked sheets go into the URL as `exclude`, so a session can be linked and switching direction keeps the selection.
+- The session runs over the cards of every included sheet, shuffled together. Each card shows which sheet it comes from.
+- `scoreBySheet` groups grades by `card.sheetId`. The score screen adds a "By studysheet" list, weakest sheet first.
 
 ## Large definitions
 
@@ -94,9 +107,9 @@ Cards stay plain text. The editor makes math easier to write without hiding the 
 - **Symbol palette**: a **Σ** button next to each field label appears when the card has focus or the pointer is over it. It opens a palette with categories and search. Each tile is rendered with KaTeX, and the status line shows the tile's LaTeX, so authors learn the code as they go.
 - **Insertion** (`planInsertion`): outside math the LaTeX is wrapped in `$…$`. Right after a closing `$` it joins that math. `□` in a template marks a blank: the caret lands on the first one, and any selected text fills it. The editor applies the edit with `execCommand('insertText')`, which keeps the browser's undo history, and falls back to a controlled update where that command is unavailable (for example in jsdom).
 
- (`src/lib/studysheetFile.ts`)
+## Import and export (`src/lib/studysheetFile.ts`)
 
-Files use the `.studysheet.json` extension:
+Sheet files use the `.studysheet.json` extension:
 
 ```json
 {
@@ -116,6 +129,26 @@ Files use the `.studysheet.json` extension:
 - Downloads are generated in the browser with a `Blob` and an object URL (`lib/download.ts`).
 - A sample file is in `examples/`.
 
+### Topic files (`src/lib/topicFile.ts`)
+
+A topic exports as one `.topic.json` file that embeds every sheet in the same shape as a sheet file's `studysheet` object:
+
+```json
+{
+  "format": "examlet.topic",
+  "version": 1,
+  "exportedAt": "2026-12-10T00:00:00.000Z",
+  "topic": {
+    "name": "Modern Algebra",
+    "description": "…",
+    "studysheets": [{ "title": "Rings", "description": "…", "cards": [{ "term": "…", "definition": "…" }] }]
+  }
+}
+```
+
+- `parseImportFile` picks the parser from `format`, so the same Import button takes either kind. Sheet files keep their exact format, so files exported before topics existed still import, and sheet exports from this version still open in older versions.
+- Importing a topic file on the home page creates a new topic and its sheets in one transaction. Importing on a topic page adds the sheets (from either kind of file) to that topic.
+
 ## Routing (`src/lib/routes.ts`)
 
 Routing is hash-based, so the build is a pure static bundle that works on any static host or sub-path without rewrite rules.
@@ -123,9 +156,11 @@ Routing is hash-based, so the build is a pure static bundle that works on any st
 | Hash | Page |
 | --- | --- |
 | `#/` | Home: list, create, import, export, delete |
-| `#/sheets/:id/edit` | Editor (`:id` = `new` creates a sheet) |
+| `#/sheets/:id/edit` | Editor (`:id` = `new` creates a sheet; `?topic=:topicId` starts it in a topic) |
 | `#/sheets/:id/study` | Study, term first |
 | `#/sheets/:id/study?show=definition` | Study, definition first |
+| `#/topics/:id` | Topic: name, description, its sheets, study picker, import, export, delete |
+| `#/topics/:id/study?show=definition&exclude=a,b` | Study a topic (both parameters optional) |
 
 `useRoute` subscribes to `hashchange` through `useSyncExternalStore`.
 

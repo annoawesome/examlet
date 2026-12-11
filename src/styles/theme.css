@@ -21,6 +21,11 @@
   --primary-soft: rgb(242 113 28 / 0.14);
   --primary-text: #1a1612;
 
+  /* Topics: a gold accent so collections stand apart from single sheets */
+  --topic: #e8b04a;
+  --topic-soft: rgb(232 176 74 / 0.12);
+  --topic-border: rgb(232 176 74 / 0.4);
+
   /* Grading */
   --right: #7bc47f;
   --right-soft: rgb(123 196 127 / 0.14);

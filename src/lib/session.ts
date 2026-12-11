@@ -99,6 +99,30 @@ export function scoreSession(session: StudySession): SessionScore {
   return { right, wrong, total, percent };
 }
 
+/**
+ * The score of each sheet that has cards in the deck, keyed by sheet id, in
+ * the order each sheet first appears in the deck.
+ */
+export function scoreBySheet(session: StudySession): Map<string, SessionScore> {
+  const tallies = new Map<string, { right: number; wrong: number; total: number }>();
+
+  for (const card of session.deck) {
+    const tally = tallies.get(card.sheetId) ?? { right: 0, wrong: 0, total: 0 };
+    tally.total++;
+    const grade = session.grades[card.id];
+    if (grade === 'right') tally.right++;
+    else if (grade === 'wrong') tally.wrong++;
+    tallies.set(card.sheetId, tally);
+  }
+
+  return new Map(
+    [...tallies].map(([sheetId, { right, wrong, total }]) => [
+      sheetId,
+      { right, wrong, total, percent: total === 0 ? 0 : Math.round((right / total) * 100) },
+    ]),
+  );
+}
+
 /** Cards graded wrong, in the order they were studied. */
 export function missedCards(session: StudySession): Card[] {
   return session.deck.filter((card) => session.grades[card.id] === 'wrong');

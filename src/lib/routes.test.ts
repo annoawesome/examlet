@@ -11,6 +11,11 @@ describe('parseRoute', () => {
     ['#/sheets/abc/study?show=definition', { name: 'study', sheetId: 'abc', direction: 'definition' }],
     ['#/nope', { name: 'notFound' }],
     ['#/sheets/abc/edit/extra', { name: 'notFound' }],
+    ['#/sheets/new/edit?topic=t1', { name: 'edit', sheetId: 'new', topicId: 't1' }],
+    ['#/topics/t1', { name: 'topic', topicId: 't1' }],
+    ['#/topics/t1/study', { name: 'topicStudy', topicId: 't1', direction: 'term', exclude: [] }],
+    ['#/topics/t1/study?show=definition&exclude=a,b', { name: 'topicStudy', topicId: 't1', direction: 'definition', exclude: ['a', 'b'] }],
+    ['#/topics/t1/nope', { name: 'notFound' }],
   ])('parses %s', (hash, route) => {
     expect(parseRoute(hash)).toEqual(route);
   });
@@ -20,6 +25,10 @@ describe('parseRoute', () => {
       { name: 'home' },
       { name: 'edit', sheetId: 'a b/c' },
       { name: 'study', sheetId: 'x', direction: 'definition' },
+      { name: 'edit', sheetId: 'new', topicId: 'a b' },
+      { name: 'topic', topicId: 'x/y' },
+      { name: 'topicStudy', topicId: 't', direction: 'term', exclude: [] },
+      { name: 'topicStudy', topicId: 't', direction: 'definition', exclude: ['s1', 's2'] },
     ];
 
     for (const route of routes) expect(parseRoute(hrefFor(route))).toEqual(route);

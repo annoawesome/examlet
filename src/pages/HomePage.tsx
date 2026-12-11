@@ -1,52 +1,62 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 
+import { NewTopicForm } from '../components/NewTopicForm';
+import { Notice, type NoticeMessage } from '../components/Notice';
+import { SheetTile } from '../components/SheetTile';
+import { TopicIcon, TopicTile } from '../components/TopicTile';
 import { useAsync } from '../hooks/useAsync';
 import { useRepository } from '../hooks/RepositoryContext';
 import { downloadTextFile } from '../lib/download';
-import { NEW_SHEET_ID, hrefFor, navigate } from '../lib/routes';
-import { FILE_EXTENSION, StudysheetFileError, fileNameFor, parseStudysheetFile, serializeStudysheet } from '../lib/studysheetFile';
-import type { StudysheetSummary } from '../lib/types';
+import { IMPORT_ACCEPT, exportTopic, importFiles, importNotice } from '../lib/importFiles';
+import { NEW_SHEET_ID, navigate } from '../lib/routes';
+import { FILE_EXTENSION, fileNameFor, serializeStudysheet } from '../lib/studysheetFile';
+import { TOPIC_FILE_EXTENSION } from '../lib/topicFile';
+import { newTopic, partitionSheets, plural, summarizeTopics } from '../lib/topics';
+import type { StudysheetSummary, Topic, TopicSummary } from '../lib/types';
 
 export function HomePage() {
   const repository = useRepository();
-  const [sheets, reload] = useAsync(() => repository.listSummaries(), [repository]);
-  const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
+  const [library, reload] = useAsync(async () => {
+    const [sheets, topics] = await Promise.all([repository.listSummaries(), repository.listTopics()]);
+    return { sheets, topics };
+  }, [repository]);
+  const [notice, setNotice] = useState<NoticeMessage | null>(null);
+  const [creatingTopic, setCreatingTopic] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const onImport = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = [...(event.target.files ?? [])];
     event.target.value = '';
 
-    const imported: string[] = [];
-    const failed: string[] = [];
-
-    for (const file of files) {
-      try {
-        const { sheet, cards } = parseStudysheetFile(await file.text());
-        await repository.save(sheet, cards);
-        imported.push(sheet.title);
-      } catch (error) {
-        const reason = error instanceof StudysheetFileError ? error.message : 'Could not read the file.';
-        failed.push(`${file.name}: ${reason}`);
-      }
-    }
-
-    if (failed.length) setNotice({ tone: 'error', text: failed.join(' ') });
-    else if (imported.length) setNotice({ tone: 'success', text: `Imported ${imported.join(', ')}.` });
-
+    setNotice(importNotice(await importFiles(repository, files)));
     reload();
   };
 
-  const onExport = async (summary: StudysheetSummary) => {
+  const onCreateTopic = async (name: string, description: string) => {
+    const topic = newTopic(name, description);
+    await repository.saveTopic(topic);
+    navigate({ name: 'topic', topicId: topic.id });
+  };
+
+  const onExportSheet = async (summary: StudysheetSummary) => {
     const data = await repository.get(summary.id);
     if (data) downloadTextFile(fileNameFor(data.sheet.title), serializeStudysheet(data));
   };
 
-  const onDelete = async (summary: StudysheetSummary) => {
-    const cards = `${summary.cardCount} card${summary.cardCount === 1 ? '' : 's'}`;
-    if (!window.confirm(`Delete "${summary.title}" and its ${cards}? This cannot be undone.`)) return;
+  const onExportTopic = async (topic: TopicSummary, sheets: StudysheetSummary[]) => {
+    const { fileName, text } = await exportTopic(repository, topic, sheets);
+    downloadTextFile(fileName, text);
+  };
+
+  const onDeleteSheet = async (summary: StudysheetSummary) => {
+    if (!window.confirm(`Delete "${summary.title}" and its ${plural(summary.cardCount, 'card')}? This cannot be undone.`)) return;
 
     await repository.delete(summary.id);
+    reload();
+  };
+
+  const onMoveSheet = async (summary: StudysheetSummary, topicId: string | null) => {
+    await repository.setSheetTopic(summary.id, topicId);
     reload();
   };
 
@@ -54,105 +64,115 @@ export function HomePage() {
     <div className="page">
       <header className="page-header">
         <div>
-          <h1 className="page-title">Your studysheets</h1>
-          <p className="page-subtitle">Everything is stored in this browser. Export a sheet to back it up or share it.</p>
+          <h1 className="page-title">Your library</h1>
+          <p className="page-subtitle">Everything is stored in this browser. Export a sheet or topic to back it up or share it.</p>
         </div>
 
         <div className="page-actions">
           <button type="button" className="btn btn-secondary" onClick={() => fileInput.current?.click()}>
             Import
           </button>
+          <button type="button" className="btn btn-secondary" onClick={() => setCreatingTopic(true)} disabled={creatingTopic}>
+            New topic
+          </button>
           <button type="button" className="btn btn-primary" onClick={() => navigate({ name: 'edit', sheetId: NEW_SHEET_ID })}>
             New studysheet
           </button>
-          <input
-            ref={fileInput}
-            type="file"
-            accept={`${FILE_EXTENSION},application/json,.json`}
-            multiple
-            hidden
-            onChange={onImport}
-            data-testid="import-input"
-          />
+          <input ref={fileInput} type="file" accept={IMPORT_ACCEPT} multiple hidden onChange={onImport} data-testid="import-input" />
         </div>
       </header>
 
-      {notice && (
-        <div className={`notice notice-${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
-          <span>{notice.text}</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNotice(null)} aria-label="Dismiss">
-            ✕
-          </button>
-        </div>
-      )}
+      {notice && <Notice notice={notice} onDismiss={() => setNotice(null)} />}
 
-      {sheets.status === 'loading' && <p className="muted">Loading…</p>}
-      {sheets.status === 'error' && <p className="notice notice-error">Could not open storage: {sheets.error.message}</p>}
+      {creatingTopic && <NewTopicForm onCreate={onCreateTopic} onCancel={() => setCreatingTopic(false)} />}
 
-      {sheets.status === 'success' && sheets.data.length === 0 && (
-        <div className="empty">
-          <h2>No studysheets yet</h2>
-          <p className="muted">Create one for your next exam, or import a <code>{FILE_EXTENSION}</code> file.</p>
-        </div>
-      )}
+      {library.status === 'loading' && <p className="muted">Loading…</p>}
+      {library.status === 'error' && <p className="notice notice-error">Could not open storage: {library.error.message}</p>}
 
-      {sheets.status === 'success' && sheets.data.length > 0 && (
-        <ul className="sheet-grid">
-          {sheets.data.map((sheet) => (
-            <SheetTile key={sheet.id} sheet={sheet} onExport={() => onExport(sheet)} onDelete={() => onDelete(sheet)} />
-          ))}
-        </ul>
+      {library.status === 'success' && (
+        <Library
+          sheets={library.data.sheets}
+          topics={library.data.topics}
+          onExportSheet={onExportSheet}
+          onExportTopic={onExportTopic}
+          onDeleteSheet={onDeleteSheet}
+          onMoveSheet={onMoveSheet}
+        />
       )}
     </div>
   );
 }
 
-interface SheetTileProps {
-  sheet: StudysheetSummary;
-  onExport: () => void;
-  onDelete: () => void;
+interface LibraryProps {
+  sheets: StudysheetSummary[];
+  topics: Topic[];
+  onExportSheet: (sheet: StudysheetSummary) => void;
+  onExportTopic: (topic: TopicSummary, sheets: StudysheetSummary[]) => void;
+  onDeleteSheet: (sheet: StudysheetSummary) => void;
+  onMoveSheet: (sheet: StudysheetSummary, topicId: string | null) => void;
 }
 
-function SheetTile({ sheet, onExport, onDelete }: SheetTileProps) {
-  const canStudy = sheet.cardCount > 0;
+/** Topics first, then the studysheets that are not in any topic. */
+function Library({ sheets, topics, onExportSheet, onExportTopic, onDeleteSheet, onMoveSheet }: LibraryProps) {
+  const { unassigned, byTopic } = partitionSheets(sheets, topics);
+  const topicSummaries = summarizeTopics(topics, sheets);
+  const moveOptions = topics.map((topic) => ({ value: topic.id, label: `Move to ${topic.name}` }));
+
+  if (topics.length === 0 && unassigned.length === 0) {
+    return (
+      <div className="empty">
+        <h2>No studysheets yet</h2>
+        <p className="muted">
+          Create one for your next exam, or import a <code>{FILE_EXTENSION}</code> or <code>{TOPIC_FILE_EXTENSION}</code> file.
+        </p>
+      </div>
+    );
+  }
 
   return (
-    <li className="sheet-tile">
-      <a className="sheet-tile-main" href={hrefFor({ name: 'edit', sheetId: sheet.id })}>
-        <h2 className="sheet-tile-title">{sheet.title}</h2>
-        {sheet.description && <p className="sheet-tile-description">{sheet.description}</p>}
-        <p className="sheet-tile-meta">
-          {sheet.cardCount} card{sheet.cardCount === 1 ? '' : 's'} · Updated {formatDate(sheet.updatedAt)}
-        </p>
-      </a>
+    <>
+      {topics.length > 0 && (
+        <section className="library-section" aria-labelledby="topics-heading">
+          <h2 id="topics-heading" className="library-heading">
+            <TopicIcon /> Topics <span className="library-count">{topics.length}</span>
+          </h2>
+          <ul className="sheet-grid topic-grid">
+            {topicSummaries.map((topic) => {
+              const members = byTopic.get(topic.id) ?? [];
+              return (
+                <TopicTile
+                  key={topic.id}
+                  topic={topic}
+                  sheetTitles={members.map((sheet) => sheet.title)}
+                  onExport={() => onExportTopic(topic, members)}
+                />
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
-      <div className="sheet-tile-actions">
-        {canStudy ? (
-          <>
-            <a className="btn btn-primary btn-sm" href={hrefFor({ name: 'study', sheetId: sheet.id, direction: 'term' })}>
-              Study
-            </a>
-            <a className="btn btn-secondary btn-sm" href={hrefFor({ name: 'study', sheetId: sheet.id, direction: 'definition' })}>
-              Study reversed
-            </a>
-          </>
+      <section className="library-section" aria-labelledby="sheets-heading">
+        <h2 id="sheets-heading" className="library-heading">
+          Studysheets <span className="library-count">{unassigned.length}</span>
+        </h2>
+        {unassigned.length === 0 ? (
+          <p className="muted library-empty">Every studysheet is inside a topic. New sheets without a topic show up here.</p>
         ) : (
-          <a className="btn btn-secondary btn-sm" href={hrefFor({ name: 'edit', sheetId: sheet.id })}>
-            Add cards
-          </a>
+          <ul className="sheet-grid">
+            {unassigned.map((sheet) => (
+              <SheetTile
+                key={sheet.id}
+                sheet={sheet}
+                onExport={() => onExportSheet(sheet)}
+                onDelete={() => onDeleteSheet(sheet)}
+                moveOptions={moveOptions}
+                onMove={(topicId) => onMoveSheet(sheet, topicId)}
+              />
+            ))}
+          </ul>
         )}
-        <span className="spacer" />
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onExport} aria-label={`Export ${sheet.title}`}>
-          Export
-        </button>
-        <button type="button" className="btn btn-ghost btn-sm btn-danger" onClick={onDelete} aria-label={`Delete ${sheet.title}`}>
-          Delete
-        </button>
-      </div>
-    </li>
+      </section>
+    </>
   );
-}
-
-function formatDate(timestamp: number): string {
-  return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }

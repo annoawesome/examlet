@@ -4,12 +4,21 @@ import type { SessionScore } from '../lib/session';
 import type { Card } from '../lib/types';
 import { MathText } from './MathText';
 
+export interface SheetScore {
+  sheetId: string;
+  title: string;
+  score: SessionScore;
+}
+
 interface ScoreSummaryProps {
   score: SessionScore;
   missed: Card[];
+  /** Per-sheet results, shown when a session mixes several sheets. */
+  breakdown?: SheetScore[];
   onRestart: () => void;
   onRetryMissed: () => void;
   onExit: () => void;
+  exitLabel?: string;
 }
 
 function verdictFor(percent: number): string {
@@ -19,7 +28,15 @@ function verdictFor(percent: number): string {
   return 'Keep practicing.';
 }
 
-export function ScoreSummary({ score, missed, onRestart, onRetryMissed, onExit }: ScoreSummaryProps) {
+export function ScoreSummary({
+  score,
+  missed,
+  breakdown,
+  onRestart,
+  onRetryMissed,
+  onExit,
+  exitLabel = 'Back to studysheet',
+}: ScoreSummaryProps) {
   return (
     <section className="score" aria-labelledby="score-title">
       <div className="score-ring" style={{ '--percent': score.percent } as CSSProperties}>
@@ -42,9 +59,11 @@ export function ScoreSummary({ score, missed, onRestart, onRetryMissed, onExit }
           Restart all
         </button>
         <button type="button" className="btn btn-ghost" onClick={onExit}>
-          Back to studysheet
+          {exitLabel}
         </button>
       </div>
+
+      {breakdown && breakdown.length > 0 && <ScoreBreakdown breakdown={breakdown} />}
 
       {missed.length > 0 && (
         <div className="missed">
@@ -60,5 +79,33 @@ export function ScoreSummary({ score, missed, onRestart, onRetryMissed, onExit }
         </div>
       )}
     </section>
+  );
+}
+
+/** One row per sheet, weakest first, so the sheet to revisit is at the top. */
+function ScoreBreakdown({ breakdown }: { breakdown: SheetScore[] }) {
+  const rows = [...breakdown].sort((a, b) => a.score.percent - b.score.percent || a.title.localeCompare(b.title));
+
+  return (
+    <div className="breakdown">
+      <h3 className="breakdown-title">By studysheet</h3>
+      <ul className="breakdown-list">
+        {rows.map(({ sheetId, title, score }) => (
+          <li key={sheetId} className="breakdown-row">
+            <span className="breakdown-name">{title}</span>
+            <span className="breakdown-bar" aria-hidden="true">
+              <span className="breakdown-bar-fill" style={{ width: `${score.percent}%` }} />
+            </span>
+            <span className="breakdown-score">
+              <strong>{score.percent}%</strong>
+              <span className="muted">
+                {' '}
+                {score.right}/{score.total}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

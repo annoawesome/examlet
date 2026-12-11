@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { makeCards, uniqueDbName } from '../test/fixtures';
 import { createIndexedDbRepository, type StudysheetRepository } from './repository';
-import type { Studysheet } from './types';
+import type { Studysheet, Topic } from './types';
 
 function sheet(id: string, updatedAt: number): Studysheet {
   return { id, title: `Sheet ${id}`, description: '', createdAt: 0, updatedAt };
@@ -63,5 +63,62 @@ describe('IndexedDB repository', () => {
     await repo.save(sheet('s1', 1), [{ ...makeCards(1, 's1')[0]!, definition: huge }]);
 
     expect((await repo.get('s1'))?.cards[0]?.definition).toHaveLength(200_000);
+  });
+
+  describe('topics', () => {
+    const topic: Topic = { id: 't1', name: 'Algebra', description: '', createdAt: 0, updatedAt: 0 };
+    const cardsOf = (id: string, count: number) => makeCards(count, id).map((c) => ({ ...c, id: `${id}-${c.id}` }));
+
+    it('saves, lists and loads topics', async () => {
+      await repo.saveTopic(topic);
+      await repo.saveTopic({ ...topic, id: 't2', updatedAt: 5 });
+
+      expect((await repo.listTopics()).map((t) => t.id)).toEqual(['t2', 't1']);
+      expect(await repo.getTopic('t1')).toEqual(topic);
+      expect(await repo.getTopic('missing')).toBeUndefined();
+    });
+
+    it('moves sheets into and out of a topic', async () => {
+      await repo.save(sheet('s1', 1), cardsOf('s1', 1));
+
+      await repo.setSheetTopic('s1', 't1');
+      expect((await repo.get('s1'))?.sheet.topicId).toBe('t1');
+
+      await repo.setSheetTopic('s1', null);
+      expect((await repo.get('s1'))?.sheet).not.toHaveProperty('topicId');
+    });
+
+    it('keeps the sheets of a deleted topic when asked', async () => {
+      await repo.saveTopic(topic);
+      await repo.save({ ...sheet('in', 1), topicId: 't1' }, cardsOf('in', 2));
+      await repo.save(sheet('out', 1), cardsOf('out', 1));
+
+      await repo.deleteTopic('t1', { deleteSheets: false });
+
+      expect(await repo.getTopic('t1')).toBeUndefined();
+      const kept = await repo.get('in');
+      expect(kept?.sheet).not.toHaveProperty('topicId');
+      expect(kept?.cards).toHaveLength(2);
+    });
+
+    it('deletes a topic with its sheets and their cards only', async () => {
+      await repo.saveTopic(topic);
+      await repo.save({ ...sheet('in', 1), topicId: 't1' }, cardsOf('in', 2));
+      await repo.save(sheet('out', 1), cardsOf('out', 1));
+
+      await repo.deleteTopic('t1', { deleteSheets: true });
+
+      expect(await repo.get('in')).toBeUndefined();
+      expect((await repo.get('out'))?.cards).toHaveLength(1);
+    });
+
+    it('saves a topic with its sheets at once', async () => {
+      await repo.saveTopicWithSheets(topic, [{ sheet: sheet('a', 1), cards: cardsOf('a', 3) }]);
+
+      expect(await repo.getTopic('t1')).toEqual(topic);
+      const saved = await repo.get('a');
+      expect(saved?.sheet.topicId).toBe('t1');
+      expect(saved?.cards).toHaveLength(3);
+    });
   });
 });

@@ -2,18 +2,22 @@ import { useEffect, useRef, useState } from 'react';
 
 import { CardEditorRow } from '../components/CardEditorRow';
 import { AutoGrowTextarea } from '../components/AutoGrowTextarea';
-import { useAutosave, type SaveStatus } from '../hooks/useAutosave';
+import { SaveIndicator } from '../components/SaveIndicator';
+import { useAsync } from '../hooks/useAsync';
+import { useAutosave } from '../hooks/useAutosave';
 import { useRepository } from '../hooks/RepositoryContext';
 import { downloadTextFile } from '../lib/download';
 import { draftFrom, emptyCard, hasContent, isBlank, moveItem, newDraft, toStored, type EditorDraft } from '../lib/editor';
-import { NEW_SHEET_ID, hrefFor, navigate } from '../lib/routes';
+import { withTopic } from '../lib/repository';
+import { NEW_SHEET_ID, hrefFor, navigate, parseRoute } from '../lib/routes';
 import { fileNameFor, serializeStudysheet } from '../lib/studysheetFile';
 import type { CardDraft } from '../lib/types';
 
 type LoadState = { status: 'loading' } | { status: 'missing' } | { status: 'ready'; draft: EditorDraft };
 
-export function SheetEditorPage({ sheetId }: { sheetId: string }) {
+export function SheetEditorPage({ sheetId, topicId }: { sheetId: string; topicId?: string }) {
   const repository = useRepository();
+  const [topics] = useAsync(() => repository.listTopics(), [repository]);
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const loadedId = useRef<string | null>(null);
 
@@ -23,7 +27,8 @@ export function SheetEditorPage({ sheetId }: { sheetId: string }) {
 
     // The first save of a new sheet gives it a real URL, unless the user
     // already navigated away (the save was flushed on unmount).
-    const stillOnNewSheet = window.location.hash === hrefFor({ name: 'edit', sheetId: NEW_SHEET_ID });
+    const current = parseRoute(window.location.hash);
+    const stillOnNewSheet = current.name === 'edit' && current.sheetId === NEW_SHEET_ID;
     if (sheetId === NEW_SHEET_ID && stillOnNewSheet) {
       loadedId.current = sheet.id;
       navigate({ name: 'edit', sheetId: sheet.id }, { replace: true });
@@ -35,7 +40,7 @@ export function SheetEditorPage({ sheetId }: { sheetId: string }) {
     if (sheetId === loadedId.current) return;
 
     if (sheetId === NEW_SHEET_ID) {
-      setState({ status: 'ready', draft: newDraft() });
+      setState({ status: 'ready', draft: newDraft(Date.now(), topicId) });
       return;
     }
 
@@ -51,7 +56,7 @@ export function SheetEditorPage({ sheetId }: { sheetId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [repository, sheetId]);
+  }, [repository, sheetId, topicId]);
 
   if (state.status === 'loading') return <p className="page muted">Loading…</p>;
   if (state.status === 'missing') return <MissingSheet />;
@@ -66,6 +71,10 @@ export function SheetEditorPage({ sheetId }: { sheetId: string }) {
 
   const updateSheet = (fields: Partial<Pick<EditorDraft['sheet'], 'title' | 'description'>>) =>
     update({ ...draft, sheet: { ...draft.sheet, ...fields } });
+
+  const topicList = topics.status === 'success' ? topics.data : [];
+  const topic = topicList.find((candidate) => candidate.id === draft.sheet.topicId);
+  const setTopic = (next: string | null) => update({ ...draft, sheet: withTopic(draft.sheet, next) });
 
   const updateCards = (cards: CardDraft[]) => update({ ...draft, cards });
 
@@ -90,9 +99,15 @@ export function SheetEditorPage({ sheetId }: { sheetId: string }) {
     <div className="page editor">
       <header className="page-header">
         <div className="editor-heading">
-          <a className="back-link" href={hrefFor({ name: 'home' })}>
-            ← All studysheets
-          </a>
+          {topic ? (
+            <a className="back-link" href={hrefFor({ name: 'topic', topicId: topic.id })}>
+              ← {topic.name}
+            </a>
+          ) : (
+            <a className="back-link" href={hrefFor({ name: 'home' })}>
+              ← Library
+            </a>
+          )}
           <SaveIndicator status={saveStatus} />
         </div>
 
@@ -125,6 +140,20 @@ export function SheetEditorPage({ sheetId }: { sheetId: string }) {
             placeholder="Optional. What does this sheet cover?"
           />
         </label>
+
+        {topicList.length > 0 && (
+          <label className="field">
+            <span className="field-label">Topic</span>
+            <select className="input-select" value={topic?.id ?? ''} onChange={(e) => setTopic(e.target.value || null)}>
+              <option value="">None (show in the main list)</option>
+              {topicList.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {candidate.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <details className="math-help hint">
           <summary>Writing math</summary>
@@ -180,29 +209,13 @@ function StudyLink(props: { sheetId: string; direction: 'term' | 'definition'; l
   );
 }
 
-const SAVE_LABELS: Record<SaveStatus, string> = {
-  idle: '',
-  pending: 'Unsaved changes…',
-  saving: 'Saving…',
-  saved: 'All changes saved',
-  error: 'Could not save. Is storage full?',
-};
-
-function SaveIndicator({ status }: { status: SaveStatus }) {
-  return (
-    <span className={`save-indicator save-${status}`} role="status" aria-live="polite">
-      {SAVE_LABELS[status]}
-    </span>
-  );
-}
-
 function MissingSheet() {
   return (
     <div className="page empty">
       <h1>Studysheet not found</h1>
       <p className="muted">It may have been deleted, or it lives in a different browser.</p>
       <a className="btn btn-primary" href={hrefFor({ name: 'home' })}>
-        Back to studysheets
+        Back to library
       </a>
     </div>
   );

@@ -20,6 +20,18 @@ const MISSING_TITLE_OR_CARDS = 'The studysheet is missing its title or cards.';
  * is the most fundamental problem: wrong format before wrong version before
  * a bad sheet before a bad card. Unknown keys are dropped.
  */
+/** One portable sheet: shared by `.studysheet.json` and `.topic.json` files. */
+export const portableStudysheetSchema = z.object(
+  {
+    title: z.string({ error: MISSING_TITLE_OR_CARDS }),
+    description: z.string().catch(''),
+    cards: z.array(z.object({ term: z.string(), definition: z.string() }), { error: MISSING_TITLE_OR_CARDS }),
+  },
+  { error: MISSING_TITLE_OR_CARDS },
+);
+
+export type PortableStudysheet = z.infer<typeof portableStudysheetSchema>;
+
 const studysheetFileSchema = z.object(
   {
     format: z.literal(FILE_FORMAT, { error: NOT_A_STUDYSHEET }),
@@ -27,14 +39,7 @@ const studysheetFileSchema = z.object(
       error: (issue) => `Unsupported studysheet file version: ${String(issue.input)}.`,
     }),
     exportedAt: z.string().catch(''),
-    studysheet: z.object(
-      {
-        title: z.string({ error: MISSING_TITLE_OR_CARDS }),
-        description: z.string().catch(''),
-        cards: z.array(z.object({ term: z.string(), definition: z.string() }), { error: MISSING_TITLE_OR_CARDS }),
-      },
-      { error: MISSING_TITLE_OR_CARDS },
-    ),
+    studysheet: portableStudysheetSchema,
   },
   { error: NOT_A_STUDYSHEET },
 );
@@ -50,11 +55,15 @@ export function toStudysheetFile({ sheet, cards }: StudysheetWithCards, now = ne
     format: FILE_FORMAT,
     version: FILE_VERSION,
     exportedAt: now.toISOString(),
-    studysheet: {
-      title: sheet.title,
-      description: sheet.description,
-      cards: cards.map(({ term, definition }) => ({ term, definition })),
-    },
+    studysheet: toPortableStudysheet({ sheet, cards }),
+  };
+}
+
+export function toPortableStudysheet({ sheet, cards }: StudysheetWithCards): PortableStudysheet {
+  return {
+    title: sheet.title,
+    description: sheet.description,
+    cards: cards.map(({ term, definition }) => ({ term, definition })),
   };
 }
 
@@ -71,17 +80,20 @@ export function parseStudysheetFile(text: string, now = Date.now()): StudysheetW
     throw new StudysheetFileError('This file is not valid JSON.');
   }
 
-  const file = validate(raw);
+  return fromPortableStudysheet(validate(raw).studysheet, now);
+}
 
+/** Builds a brand new stored sheet, with fresh ids, from its portable form. */
+export function fromPortableStudysheet(portable: PortableStudysheet, now = Date.now()): StudysheetWithCards {
   const sheet: Studysheet = {
     id: createId(),
-    title: file.studysheet.title.trim() || 'Imported studysheet',
-    description: file.studysheet.description,
+    title: portable.title.trim() || 'Imported studysheet',
+    description: portable.description,
     createdAt: now,
     updatedAt: now,
   };
 
-  const cards: Card[] = file.studysheet.cards.map((card, position) => ({
+  const cards: Card[] = portable.cards.map((card, position) => ({
     id: createId(),
     sheetId: sheet.id,
     term: card.term,
@@ -93,7 +105,7 @@ export function parseStudysheetFile(text: string, now = Date.now()): StudysheetW
 }
 
 /** "Modern Algebra: Exam 2" → "modern-algebra-exam-2.studysheet.json" */
-export function fileNameFor(title: string): string {
+export function fileNameFor(title: string, extension = FILE_EXTENSION, fallback = 'studysheet'): string {
   const slug = title
     .toLowerCase()
     .normalize('NFKD')
@@ -101,7 +113,7 @@ export function fileNameFor(title: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 80);
 
-  return `${slug || 'studysheet'}${FILE_EXTENSION}`;
+  return `${slug || fallback}${extension}`;
 }
 
 function validate(raw: unknown): StudysheetFile {

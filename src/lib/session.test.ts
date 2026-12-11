@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import { makeCards, seededRandom } from '../test/fixtures';
-import { createSession, currentCard, isComplete, missedCards, scoreSession, sessionReducer, type StudySession } from './session';
+import {
+  createSession,
+  currentCard,
+  isComplete,
+  missedCards,
+  scoreBySheet,
+  scoreSession,
+  sessionReducer,
+  type StudySession,
+} from './session';
 
 function gradeAll(session: StudySession, grades: ('right' | 'wrong')[]): StudySession {
   return grades.reduce(
@@ -93,5 +102,22 @@ describe('missedCards', () => {
     const done = gradeAll(session, ['wrong', 'right', 'wrong', 'right']);
 
     expect(missedCards(done).map((c) => c.id)).toEqual([session.deck[0]!.id, session.deck[2]!.id]);
+  });
+});
+
+describe('scoreBySheet', () => {
+  it('scores each sheet in a mixed deck separately', () => {
+    const cards = [...makeCards(2, 'rings').map((c) => ({ ...c, id: `r-${c.id}` })), ...makeCards(3, 'groups').map((c) => ({ ...c, id: `g-${c.id}` }))];
+    const session = gradeAll(createSession(cards, seededRandom(1)), ['right', 'right', 'right', 'right', 'right']);
+    const missedRing = { ...session, grades: { ...session.grades, 'r-card-1': 'wrong' as const } };
+
+    const scores = scoreBySheet(missedRing);
+
+    expect(scores.get('rings')).toEqual({ right: 1, wrong: 1, total: 2, percent: 50 });
+    expect(scores.get('groups')).toEqual({ right: 3, wrong: 0, total: 3, percent: 100 });
+  });
+
+  it('counts ungraded cards toward the total', () => {
+    expect(scoreBySheet(createSession(makeCards(2, 's'))).get('s')).toEqual({ right: 0, wrong: 0, total: 2, percent: 0 });
   });
 });

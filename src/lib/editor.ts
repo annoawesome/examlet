@@ -11,9 +11,10 @@ export function emptyCard(): CardDraft {
   return { id: createId(), term: '', definition: '' };
 }
 
-export function newDraft(now = Date.now()): EditorDraft {
+export function newDraft(now = Date.now(), topicId?: string): EditorDraft {
+  const sheet: Studysheet = { id: createId(), title: '', description: '', createdAt: now, updatedAt: now };
   return {
-    sheet: { id: createId(), title: '', description: '', createdAt: now, updatedAt: now },
+    sheet: topicId ? { ...sheet, topicId } : sheet,
     cards: [emptyCard(), emptyCard()],
   };
 }

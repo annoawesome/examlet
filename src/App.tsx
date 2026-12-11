@@ -5,6 +5,8 @@ import { hrefFor, type Route } from './lib/routes';
 import { HomePage } from './pages/HomePage';
 import { SheetEditorPage } from './pages/SheetEditorPage';
 import { StudyPage } from './pages/StudyPage';
+import { TopicPage } from './pages/TopicPage';
+import { TopicStudyPage } from './pages/TopicStudyPage';
 
 export function App() {
   const route = useRoute();
@@ -31,9 +33,13 @@ function renderRoute(route: Route) {
     case 'home':
       return <HomePage />;
     case 'edit':
-      return <SheetEditorPage sheetId={route.sheetId} />;
+      return <SheetEditorPage sheetId={route.sheetId} topicId={route.topicId} />;
     case 'study':
       return <StudyPage sheetId={route.sheetId} direction={route.direction} />;
+    case 'topic':
+      return <TopicPage key={route.topicId} topicId={route.topicId} />;
+    case 'topicStudy':
+      return <TopicStudyPage topicId={route.topicId} direction={route.direction} exclude={route.exclude} />;
     case 'notFound':
       return (
         <div className="page empty">

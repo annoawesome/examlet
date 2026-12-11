@@ -5,6 +5,26 @@ export interface Studysheet {
   description: string;
   createdAt: number;
   updatedAt: number;
+  /**
+   * The topic this sheet belongs to. Absent for sheets listed on their own
+   * (and for every sheet saved before topics existed).
+   */
+  topicId?: string;
+}
+
+/** A collection of studysheets about one subject, e.g. "Modern Algebra". */
+export interface Topic {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** What the home page needs to list a topic. */
+export interface TopicSummary extends Topic {
+  sheetCount: number;
+  cardCount: number;
 }
 
 /** One flashcard. `position` keeps the author's ordering inside a sheet. */
