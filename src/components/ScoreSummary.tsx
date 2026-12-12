@@ -83,7 +83,7 @@ export function ScoreSummary({
 }
 
 /** One row per sheet, weakest first, so the sheet to revisit is at the top. */
-function ScoreBreakdown({ breakdown }: { breakdown: SheetScore[] }) {
+export function ScoreBreakdown({ breakdown }: { breakdown: SheetScore[] }) {
   const rows = [...breakdown].sort((a, b) => a.score.percent - b.score.percent || a.title.localeCompare(b.title));
 
   return (

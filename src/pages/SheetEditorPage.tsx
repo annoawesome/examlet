@@ -115,6 +115,7 @@ export function SheetEditorPage({ sheetId, topicId }: { sheetId: string; topicId
           <button type="button" className="btn btn-ghost" onClick={onExport} disabled={!hasContent(draft)}>
             Export
           </button>
+          <StudyLink sheetId={draft.sheet.id} mode="exam" direction="term" label="Start Exam" disabled={!isSaved || studyableCount === 0} secondary />
           <StudyLink sheetId={draft.sheet.id} direction="definition" label="Study reversed" disabled={!isSaved || studyableCount === 0} secondary />
           <StudyLink sheetId={draft.sheet.id} direction="term" label="Study" disabled={!isSaved || studyableCount === 0} />
         </div>
@@ -191,7 +192,14 @@ export function SheetEditorPage({ sheetId, topicId }: { sheetId: string; topicId
   );
 }
 
-function StudyLink(props: { sheetId: string; direction: 'term' | 'definition'; label: string; disabled: boolean; secondary?: boolean }) {
+function StudyLink(props: {
+  sheetId: string;
+  mode?: 'study' | 'exam';
+  direction: 'term' | 'definition';
+  label: string;
+  disabled: boolean;
+  secondary?: boolean;
+}) {
   const className = `btn ${props.secondary ? 'btn-secondary' : 'btn-primary'}`;
 
   if (props.disabled) {
@@ -203,7 +211,7 @@ function StudyLink(props: { sheetId: string; direction: 'term' | 'definition'; l
   }
 
   return (
-    <a className={className} href={hrefFor({ name: 'study', sheetId: props.sheetId, direction: props.direction })}>
+    <a className={className} href={hrefFor({ name: props.mode ?? 'study', sheetId: props.sheetId, direction: props.direction })}>
       {props.label}
     </a>
   );

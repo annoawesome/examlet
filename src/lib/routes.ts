@@ -12,6 +12,8 @@ export type Route =
   | { name: 'topic'; topicId: string }
   /** `exclude` lists sheet ids left out of the session; by default all are in. */
   | { name: 'topicStudy'; topicId: string; direction: StudyDirection; exclude: string[] }
+  | { name: 'exam'; sheetId: string; direction: StudyDirection }
+  | { name: 'topicExam'; topicId: string; direction: StudyDirection; exclude: string[] }
   | { name: 'notFound' };
 
 export const NEW_SHEET_ID = 'new';
@@ -34,14 +36,15 @@ export function parseRoute(hash: string): Route {
       return topicId ? { name: 'edit', sheetId, topicId } : { name: 'edit', sheetId };
     }
     if (action === 'study' && parts.length === 3) return { name: 'study', sheetId, direction };
+    if (action === 'exam' && parts.length === 3) return { name: 'exam', sheetId, direction };
   }
 
   if (section === 'topics') {
     const topicId = id;
     if (parts.length === 2) return { name: 'topic', topicId };
-    if (action === 'study' && parts.length === 3) {
+    if ((action === 'study' || action === 'exam') && parts.length === 3) {
       const exclude = (params.get('exclude') ?? '').split(',').filter(Boolean);
-      return { name: 'topicStudy', topicId, direction, exclude };
+      return { name: action === 'study' ? 'topicStudy' : 'topicExam', topicId, direction, exclude };
     }
   }
 
@@ -57,14 +60,17 @@ export function hrefFor(route: Route): string {
       return `#/sheets/${encodeURIComponent(route.sheetId)}/edit${queryString({ topic: route.topicId })}`;
     case 'study':
       return `#/sheets/${encodeURIComponent(route.sheetId)}/study${directionQuery(route.direction)}`;
+    case 'exam':
+      return `#/sheets/${encodeURIComponent(route.sheetId)}/exam${directionQuery(route.direction)}`;
     case 'topic':
       return `#/topics/${encodeURIComponent(route.topicId)}`;
-    case 'topicStudy': {
+    case 'topicStudy':
+    case 'topicExam': {
       const query = queryString({
         show: route.direction === 'definition' ? 'definition' : undefined,
         exclude: route.exclude.length ? route.exclude.join(',') : undefined,
       });
-      return `#/topics/${encodeURIComponent(route.topicId)}/study${query}`;
+      return `#/topics/${encodeURIComponent(route.topicId)}/${route.name === 'topicStudy' ? 'study' : 'exam'}${query}`;
     }
   }
 }

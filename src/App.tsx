@@ -40,6 +40,10 @@ function renderRoute(route: Route) {
       return <TopicPage key={route.topicId} topicId={route.topicId} />;
     case 'topicStudy':
       return <TopicStudyPage topicId={route.topicId} direction={route.direction} exclude={route.exclude} />;
+    case 'exam':
+      return <StudyPage key="exam" mode="exam" sheetId={route.sheetId} direction={route.direction} />;
+    case 'topicExam':
+      return <TopicStudyPage key="exam" mode="exam" topicId={route.topicId} direction={route.direction} exclude={route.exclude} />;
     case 'notFound':
       return (
         <div className="page empty">

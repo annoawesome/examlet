@@ -12,6 +12,7 @@ Examlet is a flashcard app that runs entirely in the browser. It has no backend:
 │    │                                                     │
 │    └──uses──▶  lib/   (pure logic, no React)             │
 │                  ├─ session.ts        study state machine│
+│                  ├─ exam.ts           mock exam machine  │
 │                  ├─ latex.ts          math tokenizer     │
 │                  ├─ mathSymbols.ts    symbol palette     │
 │                  ├─ studysheetFile.ts sheet files        │
@@ -87,6 +88,32 @@ selectors: currentCard, isComplete, scoreSession, missedCards
 - The session runs over the cards of every included sheet, shuffled together. Each card shows which sheet it comes from.
 - `scoreBySheet` groups grades by `card.sheetId`. The score screen adds a "By studysheet" list, weakest sheet first.
 
+## Mock exams (`src/lib/exam.ts`)
+
+**Start Exam** is a written test over a sheet or a topic. It is served by the same pages as study (`StudyPage` and `TopicStudyPage` with `mode="exam"`), which render `ExamSession` in place of `StudySession`. Like study sessions, it is a pure reducer (`examReducer`) driven through `useReducer` in `components/ExamSession.tsx`, and it lives in memory only. A `beforeunload` warning, plus a confirm on the back link, protects answers that haven't been finished.
+
+```
+setup (batch size n, default 10; direction)
+  └─▶ answering ─▶ grading ─▶ review ─┬─ continue ─▶ answering (next batch)
+                                       ├─ retry    ─▶ answering (same batch, reshuffled)
+                                       └─ finish   ─▶ finished (whole-exam overview)
+```
+
+- **Batches without repeats**: `createExam` shuffles every card once into `pool`. Each batch is the next `n`-card slice, so continuing never shows a card twice. When the pool runs out, "Continue" turns into "Finish exam".
+- **Answering**: the student sees the question side and writes a free-response answer. **I don't know** records a skipped response, which counts as completely wrong and is never graded. **← Back** reopens the previous answer for editing. If every card in a batch was skipped, grading is skipped and the batch goes straight to review.
+- **Grading**: each answered card shows the question, the student's answer, and the card's answer. The student picks 1 (Completely wrong) to 5 (Completely right) with a button or the keys `1`–`5`. Internally the score is `ExamScore` 0–4.
+- **Overview** (`components/ExamOverview.tsx`): the final score is points out of 4 × the number of questions, shown as a percentage and a letter grade on the plain US scale (`letterGrade`: A ≥90, B ≥80, C ≥70, D ≥60, else F). Questions are grouped into got wrong (scores 0–1), partially right (2), and got right (3–4). Topic exams add the "By studysheet" breakdown, reusing `ScoreBreakdown`. After each batch the overview covers that batch, and from batch 2 on it also shows the exam so far. `finish` shows every scored question in the exam.
+- **Quit**: `finish` works from any phase. Only responses with a final score count, meaning graded cards and skipped cards. Cards that were never reached, and answers that weren't graded yet, are left out.
+- **Retry**: clears the current batch's responses and replays the batch in a new order. The new answers and scores replace the old ones in every overview.
+
+### Planned: auto-grading
+
+A later version will have a local LLM suggest a score and a short remark, and the student can override it. The data model already allows for this:
+
+- `ExamResponse.grades` is keyed by source (today only `self`). An auto-grader adds `ai: { score, remark }` next to it.
+- `finalScore(response)` is the single place that decides which grade counts. The student's own grade will win over the AI's.
+- `ExamGradeCard` has a marked slot above the score buttons for the suggestion and remark. The buttons stay as the override.
+
 ## Large definitions
 
 - Both faces of the `Flashcard` sit in the same CSS grid cell, so the card grows to fit the taller face. Faces have a maximum height (`min(70vh, 720px)`) and scroll internally after that.
@@ -161,6 +188,8 @@ Routing is hash-based, so the build is a pure static bundle that works on any st
 | `#/sheets/:id/study?show=definition` | Study, definition first |
 | `#/topics/:id` | Topic: name, description, its sheets, study picker, import, export, delete |
 | `#/topics/:id/study?show=definition&exclude=a,b` | Study a topic (both parameters optional) |
+| `#/sheets/:id/exam[?show=definition]` | Mock exam over a sheet |
+| `#/topics/:id/exam?show=definition&exclude=a,b` | Mock exam over a topic (both parameters optional) |
 
 `useRoute` subscribes to `hashchange` through `useSyncExternalStore`.
 
@@ -237,9 +266,9 @@ Use `npm ci` (not `npm install`) in CI and fresh clones so the lockfile is follo
 
 Tests run on Vitest with jsdom. `src/test/setup.ts` loads `@testing-library/jest-dom` matchers and `fake-indexeddb/auto`.
 
-- **Unit tests** (`src/lib/*.test.ts`) cover shuffle, the session reducer, the LaTeX tokenizer, file import/export, editor draft logic, routes, the IndexedDB repository and schema-upgrade handoff, and service worker update detection. `src/hooks/useAutosave.test.ts` covers saving when the page is hidden.
+- **Unit tests** (`src/lib/*.test.ts`) cover shuffle, the session and exam reducers, the LaTeX tokenizer, file import/export, editor draft logic, routes, the IndexedDB repository and schema-upgrade handoff, and service worker update detection. `src/hooks/useAutosave.test.ts` covers saving when the page is hidden.
 - **Build tests** (`pwa/*.test.ts`, which run in the Node environment) cover the precache list and service worker template rendering.
-- **Component tests** (`src/components`, `src/pages`) cover KaTeX rendering and HTML escaping, the full study flow including keyboard use, scoring, and retrying missed cards, autosave in the editor, file import on the home page, and the update banner.
+- **Component tests** (`src/components`, `src/pages`) cover KaTeX rendering and HTML escaping, the full study flow including keyboard use, scoring, and retrying missed cards, the mock exam flow (batches, skipping, grading, retry, quitting early, per-sheet breakdown), autosave in the editor, file import on the home page, and the update banner.
 
 `npm run typecheck` runs two configs: `tsconfig.json` for the browser code in `src/`, and `tsconfig.node.json` for the build-time code in `pwa/` and `vite.config.ts`, which gets Node types. Node globals never leak into app code.
 

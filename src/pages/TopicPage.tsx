@@ -277,6 +277,9 @@ function TopicStudyPanel({ topicId, sheets }: { topicId: string; sheets: Studysh
         {cardCount === 0 ? (
           <>
             <button type="button" className="btn btn-secondary" disabled title="Pick a studysheet with cards">
+              Start Exam
+            </button>
+            <button type="button" className="btn btn-secondary" disabled title="Pick a studysheet with cards">
               Study reversed
             </button>
             <button type="button" className="btn btn-primary" disabled title="Pick a studysheet with cards">
@@ -285,6 +288,9 @@ function TopicStudyPanel({ topicId, sheets }: { topicId: string; sheets: Studysh
           </>
         ) : (
           <>
+            <a className="btn btn-secondary" href={hrefFor({ name: 'topicExam', topicId, direction: 'term', exclude })}>
+              Start Exam
+            </a>
             <a className="btn btn-secondary" href={hrefFor({ name: 'topicStudy', topicId, direction: 'definition', exclude })}>
               Study reversed
             </a>

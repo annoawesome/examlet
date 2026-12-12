@@ -45,6 +45,9 @@ export function SheetTile({ sheet, onExport, onDelete, moveOptions = [], onMove,
             <a className="btn btn-secondary btn-sm" href={hrefFor({ name: 'study', sheetId: sheet.id, direction: 'definition' })}>
               Study reversed
             </a>
+            <a className="btn btn-secondary btn-sm" href={hrefFor({ name: 'exam', sheetId: sheet.id, direction: 'term' })}>
+              Start Exam
+            </a>
           </>
         ) : (
           <a className="btn btn-secondary btn-sm" href={hrefFor({ name: 'edit', sheetId: sheet.id })}>

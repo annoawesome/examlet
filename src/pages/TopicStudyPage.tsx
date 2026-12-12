@@ -1,3 +1,4 @@
+import { ExamSession } from '../components/ExamSession';
 import { StudySession } from '../components/StudySession';
 import { useAsync } from '../hooks/useAsync';
 import { useRepository } from '../hooks/RepositoryContext';
@@ -10,9 +11,11 @@ interface TopicStudyPageProps {
   direction: StudyDirection;
   /** Sheet ids left out of this session. */
   exclude: string[];
+  /** `exam` runs a mock exam over the cards instead of flashcards. */
+  mode?: 'study' | 'exam';
 }
 
-export function TopicStudyPage({ topicId, direction, exclude }: TopicStudyPageProps) {
+export function TopicStudyPage({ topicId, direction, exclude, mode = 'study' }: TopicStudyPageProps) {
   const repository = useRepository();
   const excludeKey = exclude.join(',');
 
@@ -61,14 +64,16 @@ export function TopicStudyPage({ topicId, direction, exclude }: TopicStudyPagePr
 
   const sheetTitles = new Map(sheets.map(({ sheet }) => [sheet.id, sheet.title]));
 
+  const Session = mode === 'exam' ? ExamSession : StudySession;
+
   return (
-    <StudySession
+    <Session
       key={`${direction}:${excludeKey}`}
       cards={cards}
       direction={direction}
       backHref={topicHref}
       backLabel={topic.name}
-      directionHref={(next) => hrefFor({ name: 'topicStudy', topicId, direction: next, exclude })}
+      directionHref={(next) => hrefFor({ name: mode === 'exam' ? 'topicExam' : 'topicStudy', topicId, direction: next, exclude })}
       onExit={() => navigate({ name: 'topic', topicId })}
       exitLabel="Back to topic"
       sheetTitles={sheetTitles}

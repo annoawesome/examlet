@@ -1,3 +1,4 @@
+import { ExamSession } from '../components/ExamSession';
 import { StudySession } from '../components/StudySession';
 import { useAsync } from '../hooks/useAsync';
 import { useRepository } from '../hooks/RepositoryContext';
@@ -7,9 +8,11 @@ import type { StudyDirection } from '../lib/session';
 interface StudyPageProps {
   sheetId: string;
   direction: StudyDirection;
+  /** `exam` runs a mock exam over the cards instead of flashcards. */
+  mode?: 'study' | 'exam';
 }
 
-export function StudyPage({ sheetId, direction }: StudyPageProps) {
+export function StudyPage({ sheetId, direction, mode = 'study' }: StudyPageProps) {
   const repository = useRepository();
   const [data] = useAsync(() => repository.get(sheetId), [repository, sheetId]);
 
@@ -30,15 +33,17 @@ export function StudyPage({ sheetId, direction }: StudyPageProps) {
 
   const { sheet, cards } = data.data;
 
+  const Session = mode === 'exam' ? ExamSession : StudySession;
+
   // Remount the session whenever the direction changes.
   return (
-    <StudySession
+    <Session
       key={direction}
       cards={cards}
       direction={direction}
       backHref={hrefFor({ name: 'edit', sheetId: sheet.id })}
       backLabel={sheet.title}
-      directionHref={(next) => hrefFor({ name: 'study', sheetId: sheet.id, direction: next })}
+      directionHref={(next) => hrefFor({ name: mode, sheetId: sheet.id, direction: next })}
       onExit={() => navigate({ name: 'edit', sheetId: sheet.id })}
       exitLabel="Back to studysheet"
     />
