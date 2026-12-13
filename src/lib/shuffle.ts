@@ -12,3 +12,15 @@ export function shuffle<T>(items: readonly T[], random: RandomSource = Math.rand
 
   return result;
 }
+
+/**
+ * The order cards are played in.
+ * - `shuffled`: a fresh random order each time.
+ * - `sequential`: the order the cards were given in (the author's order).
+ */
+export type StudyOrder = 'shuffled' | 'sequential';
+
+/** A new array of `items` in the given order. Leaves the input untouched. */
+export function arrange<T>(items: readonly T[], order: StudyOrder, random?: RandomSource): T[] {
+  return order === 'sequential' ? [...items] : shuffle(items, random);
+}

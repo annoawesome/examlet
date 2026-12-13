@@ -6,11 +6,14 @@ import { makeCards } from '../test/fixtures';
 import { createTestRepository, renderWithRepository } from '../test/renderWithRepository';
 import { StudyPage } from './StudyPage';
 
-async function setup(user: UserEvent, { count = 3, batchSize = 2, direction = 'term' as 'term' | 'definition' } = {}) {
+async function setup(
+  user: UserEvent,
+  { count = 3, batchSize = 2, direction = 'term' as 'term' | 'definition', order = 'shuffled' as 'shuffled' | 'sequential' } = {},
+) {
   const repository = createTestRepository();
   await repository.save({ id: 's1', title: 'Algebra', description: '', createdAt: 0, updatedAt: 0 }, makeCards(count, 's1'));
 
-  renderWithRepository(<StudyPage sheetId="s1" direction={direction} mode="exam" />, repository);
+  renderWithRepository(<StudyPage sheetId="s1" direction={direction} order={order} mode="exam" />, repository);
 
   const input = await screen.findByLabelText('Questions per batch');
   await user.clear(input);
@@ -148,5 +151,14 @@ describe('StudyPage in exam mode', () => {
 
     expect(screen.getByText(/^Definition \d$/)).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Your answer (term)' })).toBeInTheDocument();
+  });
+
+  it('asks the questions in card order when sequential', async () => {
+    const user = userEvent.setup();
+    await setup(user, { count: 4, batchSize: 2, order: 'sequential' });
+
+    expect(screen.getByText('Term 1')).toBeInTheDocument();
+    await answer(user, 'a');
+    expect(screen.getByText('Term 2')).toBeInTheDocument();
   });
 });

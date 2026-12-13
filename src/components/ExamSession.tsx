@@ -12,20 +12,25 @@ import {
   hasUnsavedWork,
   type ExamScore,
 } from '../lib/exam';
-import type { StudyDirection } from '../lib/session';
+import type { StudyDirection, StudyOrder } from '../lib/session';
 import type { Card } from '../lib/types';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { ExamOverview } from './ExamOverview';
 import { sizeClassFor } from './Flashcard';
 import { MathText } from './MathText';
+import { OrderToggle } from './OrderToggle';
 
 interface ExamSessionProps {
   cards: Card[];
   direction: StudyDirection;
+  /** Shuffled, or in the order the cards are given. */
+  order: StudyOrder;
   backHref: string;
   backLabel: string;
   /** Link that switches the exam to the given direction. */
   directionHref: (direction: StudyDirection) => string;
+  /** Link that switches the exam to the given order. */
+  orderHref: (order: StudyOrder) => string;
   onExit: () => void;
   exitLabel: string;
   /** Titles of the sheets the cards come from (topic exams). */
@@ -65,7 +70,7 @@ function answerOf(card: Card, direction: StudyDirection): string {
   return direction === 'term' ? card.definition : card.term;
 }
 
-function ExamSetup({ cards, direction, backHref, backLabel, directionHref, onStart }: ExamSessionProps & { onStart: (batchSize: number) => void }) {
+function ExamSetup({ cards, direction, order, backHref, backLabel, directionHref, orderHref, onStart }: ExamSessionProps & { onStart: (batchSize: number) => void }) {
   const total = cards.length;
   const [value, setValue] = useState(String(Math.min(DEFAULT_BATCH_SIZE, total)));
   const inputId = useId();
@@ -132,6 +137,14 @@ function ExamSetup({ cards, direction, backHref, backLabel, directionHref, onSta
           </span>
         </div>
 
+        <div className="exam-setup-row">
+          <span className="field-label">Question order</span>
+          <OrderToggle order={order} orderHref={orderHref} />
+          <span className="muted exam-batch-hint">
+            {order === 'sequential' ? 'Questions follow the order of the cards.' : 'Questions come in a random order.'}
+          </span>
+        </div>
+
         <div className="exam-setup-actions">
           <button type="submit" className="btn btn-primary" disabled={!valid}>
             Start exam
@@ -145,6 +158,7 @@ function ExamSetup({ cards, direction, backHref, backLabel, directionHref, onSta
 function ExamRun({
   cards,
   direction,
+  order,
   backHref,
   backLabel,
   onExit,
@@ -153,7 +167,7 @@ function ExamRun({
   batchSize,
   onNewExam,
 }: ExamSessionProps & { batchSize: number; onNewExam: () => void }) {
-  const [state, dispatch] = useReducer(examReducer, undefined, () => createExam(cards, batchSize));
+  const [state, dispatch] = useReducer(examReducer, undefined, () => createExam(cards, batchSize, order));
   const card = currentCard(state);
   const dirty = hasUnsavedWork(state);
   const [questionLabel, answerLabel] = SIDE_LABELS[direction];

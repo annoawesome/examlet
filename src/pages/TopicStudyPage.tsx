@@ -3,7 +3,7 @@ import { StudySession } from '../components/StudySession';
 import { useAsync } from '../hooks/useAsync';
 import { useRepository } from '../hooks/RepositoryContext';
 import { hrefFor, navigate } from '../lib/routes';
-import type { StudyDirection } from '../lib/session';
+import type { StudyDirection, StudyOrder } from '../lib/session';
 import { sheetsInTopic } from '../lib/topics';
 
 interface TopicStudyPageProps {
@@ -11,11 +11,12 @@ interface TopicStudyPageProps {
   direction: StudyDirection;
   /** Sheet ids left out of this session. */
   exclude: string[];
+  order?: StudyOrder;
   /** `exam` runs a mock exam over the cards instead of flashcards. */
   mode?: 'study' | 'exam';
 }
 
-export function TopicStudyPage({ topicId, direction, exclude, mode = 'study' }: TopicStudyPageProps) {
+export function TopicStudyPage({ topicId, direction, exclude, order = 'shuffled', mode = 'study' }: TopicStudyPageProps) {
   const repository = useRepository();
   const excludeKey = exclude.join(',');
 
@@ -24,7 +25,10 @@ export function TopicStudyPage({ topicId, direction, exclude, mode = 'study' }: 
     if (!topic) return undefined;
 
     const skipped = new Set(excludeKey.split(','));
-    const summaries = sheetsInTopic(await repository.listSummaries(), topicId).filter((sheet) => !skipped.has(sheet.id));
+    // Oldest sheet first, so an in-order session follows the order the sheets were written in.
+    const summaries = sheetsInTopic(await repository.listSummaries(), topicId)
+      .filter((sheet) => !skipped.has(sheet.id))
+      .sort((a, b) => a.createdAt - b.createdAt);
     const loaded = await Promise.all(summaries.map((summary) => repository.get(summary.id)));
     const sheets = loaded.filter((sheet) => sheet !== undefined);
 
@@ -65,15 +69,18 @@ export function TopicStudyPage({ topicId, direction, exclude, mode = 'study' }: 
   const sheetTitles = new Map(sheets.map(({ sheet }) => [sheet.id, sheet.title]));
 
   const Session = mode === 'exam' ? ExamSession : StudySession;
+  const routeName = mode === 'exam' ? 'topicExam' : 'topicStudy';
 
   return (
     <Session
-      key={`${direction}:${excludeKey}`}
+      key={`${direction}:${order}:${excludeKey}`}
       cards={cards}
       direction={direction}
+      order={order}
       backHref={topicHref}
       backLabel={topic.name}
-      directionHref={(next) => hrefFor({ name: mode === 'exam' ? 'topicExam' : 'topicStudy', topicId, direction: next, exclude })}
+      directionHref={(next) => hrefFor({ name: routeName, topicId, direction: next, exclude, order })}
+      orderHref={(next) => hrefFor({ name: routeName, topicId, direction, exclude, order: next })}
       onExit={() => navigate({ name: 'topic', topicId })}
       exitLabel="Back to topic"
       sheetTitles={sheetTitles}

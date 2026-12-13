@@ -10,18 +10,24 @@ import {
   sessionReducer,
   type Grade,
   type StudyDirection,
+  type StudyOrder,
 } from '../lib/session';
 import type { Card } from '../lib/types';
 import { Flashcard } from './Flashcard';
+import { OrderToggle } from './OrderToggle';
 import { ScoreSummary, type SheetScore } from './ScoreSummary';
 
 interface StudySessionProps {
   cards: Card[];
   direction: StudyDirection;
+  /** Shuffled, or in the order the cards are given. */
+  order: StudyOrder;
   backHref: string;
   backLabel: string;
   /** Link that switches the session to the given direction. */
   directionHref: (direction: StudyDirection) => string;
+  /** Link that switches the session to the given order. */
+  orderHref: (order: StudyOrder) => string;
   onExit: () => void;
   exitLabel: string;
   /**
@@ -32,8 +38,8 @@ interface StudySessionProps {
 }
 
 /** A flashcard session over `cards`: flip, grade, and a score at the end. */
-export function StudySession({ cards, direction, backHref, backLabel, directionHref, onExit, exitLabel, sheetTitles }: StudySessionProps) {
-  const [session, dispatch] = useReducer(sessionReducer, cards, (initial) => createSession(initial));
+export function StudySession({ cards, direction, order, backHref, backLabel, directionHref, orderHref, onExit, exitLabel, sheetTitles }: StudySessionProps) {
+  const [session, dispatch] = useReducer(sessionReducer, cards, (initial) => createSession(initial, order));
 
   const card = currentCard(session);
   const done = isComplete(session);
@@ -64,14 +70,17 @@ export function StudySession({ cards, direction, backHref, backLabel, directionH
           ← {backLabel}
         </a>
 
-        <nav className="mode-toggle" aria-label="Study direction">
-          <a className={direction === 'term' ? 'is-active' : ''} aria-current={direction === 'term'} href={directionHref('term')}>
-            Term first
-          </a>
-          <a className={direction === 'definition' ? 'is-active' : ''} aria-current={direction === 'definition'} href={directionHref('definition')}>
-            Definition first
-          </a>
-        </nav>
+        <div className="study-toggles">
+          <OrderToggle order={order} orderHref={orderHref} />
+          <nav className="mode-toggle" aria-label="Study direction">
+            <a className={direction === 'term' ? 'is-active' : ''} aria-current={direction === 'term'} href={directionHref('term')}>
+              Term first
+            </a>
+            <a className={direction === 'definition' ? 'is-active' : ''} aria-current={direction === 'definition'} href={directionHref('definition')}>
+              Definition first
+            </a>
+          </nav>
+        </div>
       </header>
 
       <div

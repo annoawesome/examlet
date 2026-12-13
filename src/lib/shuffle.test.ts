@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { seededRandom } from '../test/fixtures';
-import { shuffle } from './shuffle';
+import { arrange, shuffle } from './shuffle';
 
 describe('shuffle', () => {
   it('keeps every item exactly once', () => {
@@ -28,5 +28,21 @@ describe('shuffle', () => {
   it('handles empty and single-item arrays', () => {
     expect(shuffle([])).toEqual([]);
     expect(shuffle(['only'])).toEqual(['only']);
+  });
+});
+
+describe('arrange', () => {
+  it('keeps the order when sequential, as a copy', () => {
+    const items = [1, 2, 3, 4];
+    const result = arrange(items, 'sequential', seededRandom(1));
+
+    expect(result).toEqual(items);
+    expect(result).not.toBe(items);
+  });
+
+  it('shuffles when shuffled', () => {
+    const items = Array.from({ length: 20 }, (_, i) => i);
+
+    expect(arrange(items, 'shuffled', seededRandom(3))).toEqual(shuffle(items, seededRandom(3)));
   });
 });

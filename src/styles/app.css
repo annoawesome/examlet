@@ -996,6 +996,12 @@ textarea:focus {
   gap: 12px;
 }
 
+.study-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .mode-toggle {
   display: inline-flex;
   padding: 4px;

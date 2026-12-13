@@ -1,4 +1,4 @@
-import { shuffle, type RandomSource } from './shuffle';
+import { arrange, type RandomSource, type StudyOrder } from './shuffle';
 import type { Card } from './types';
 
 /**
@@ -8,6 +8,8 @@ import type { Card } from './types';
  */
 export type StudyDirection = 'term' | 'definition';
 
+export type { StudyOrder };
+
 export type Grade = 'right' | 'wrong';
 
 export interface StudySession {
@@ -15,6 +17,8 @@ export interface StudySession {
   index: number;
   revealed: boolean;
   grades: Record<string, Grade>;
+  /** Kept so a restart plays the cards in the same kind of order. */
+  cardOrder: StudyOrder;
 }
 
 export type SessionAction =
@@ -30,13 +34,14 @@ export interface SessionScore {
   percent: number;
 }
 
-/** Starts a session over a freshly shuffled copy of `cards`. */
-export function createSession(cards: readonly Card[], random?: RandomSource): StudySession {
+/** Starts a session over a copy of `cards`, shuffled unless `cardOrder` is `sequential`. */
+export function createSession(cards: readonly Card[], cardOrder: StudyOrder = 'shuffled', random?: RandomSource): StudySession {
   return {
-    deck: shuffle(cards, random),
+    deck: arrange(cards, cardOrder, random),
     index: 0,
     revealed: false,
     grades: {},
+    cardOrder,
   };
 }
 
@@ -80,7 +85,7 @@ export function sessionReducer(session: StudySession, action: SessionAction): St
     }
 
     case 'restart':
-      return createSession(action.cards, action.random);
+      return createSession(action.cards, session.cardOrder, action.random);
   }
 }
 

@@ -22,12 +22,33 @@ function gradeAll(session: StudySession, grades: ('right' | 'wrong')[]): StudySe
 describe('createSession', () => {
   it('shuffles a copy of the cards and starts unrevealed', () => {
     const cards = makeCards(10);
-    const session = createSession(cards, seededRandom(42));
+    const session = createSession(cards, 'shuffled', seededRandom(42));
 
     expect(session.deck).toHaveLength(10);
     expect(session.deck.map((c) => c.id)).not.toEqual(cards.map((c) => c.id));
     expect(session.index).toBe(0);
     expect(session.revealed).toBe(false);
+  });
+});
+
+describe('createSession in sequential order', () => {
+  it('keeps the cards in the order given', () => {
+    const cards = makeCards(10);
+    const session = createSession(cards, 'sequential', seededRandom(42));
+
+    expect(session.deck.map((c) => c.id)).toEqual(cards.map((c) => c.id));
+  });
+
+  it('keeps the order on restart and when retrying missed cards', () => {
+    const cards = makeCards(4);
+    const done = gradeAll(createSession(cards, 'sequential'), ['wrong', 'right', 'wrong', 'wrong']);
+
+    const restarted = sessionReducer(done, { type: 'restart', cards, random: seededRandom(5) });
+    expect(restarted.deck.map((c) => c.id)).toEqual(cards.map((c) => c.id));
+
+    const retry = sessionReducer(done, { type: 'restart', cards: missedCards(done), random: seededRandom(5) });
+    expect(retry.deck.map((c) => c.id)).toEqual(['card-1', 'card-3', 'card-4']);
+    expect(retry.cardOrder).toBe('sequential');
   });
 });
 
@@ -98,7 +119,7 @@ describe('scoreSession', () => {
 
 describe('missedCards', () => {
   it('returns wrong cards in study order', () => {
-    const session = createSession(makeCards(4), seededRandom(7));
+    const session = createSession(makeCards(4), 'shuffled', seededRandom(7));
     const done = gradeAll(session, ['wrong', 'right', 'wrong', 'right']);
 
     expect(missedCards(done).map((c) => c.id)).toEqual([session.deck[0]!.id, session.deck[2]!.id]);
@@ -108,7 +129,7 @@ describe('missedCards', () => {
 describe('scoreBySheet', () => {
   it('scores each sheet in a mixed deck separately', () => {
     const cards = [...makeCards(2, 'rings').map((c) => ({ ...c, id: `r-${c.id}` })), ...makeCards(3, 'groups').map((c) => ({ ...c, id: `g-${c.id}` }))];
-    const session = gradeAll(createSession(cards, seededRandom(1)), ['right', 'right', 'right', 'right', 'right']);
+    const session = gradeAll(createSession(cards, 'shuffled', seededRandom(1)), ['right', 'right', 'right', 'right', 'right']);
     const missedRing = { ...session, grades: { ...session.grades, 'r-card-1': 'wrong' as const } };
 
     const scores = scoreBySheet(missedRing);

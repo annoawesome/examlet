@@ -1,10 +1,11 @@
-import { shuffle, type RandomSource } from './shuffle';
+import { arrange, type RandomSource, type StudyOrder } from './shuffle';
 import type { Card } from './types';
 
 /**
  * A mock exam: answer a batch of cards in writing without seeing the answers,
  * then grade each answer against the card. Batches are consecutive slices of
- * one shuffled pool, so continuing never repeats a card.
+ * one pool (shuffled unless the exam is sequential), so continuing never
+ * repeats a card.
  */
 
 /** Internal score, 0–4. The UI shows it as 1–5. */
@@ -51,12 +52,14 @@ export interface ExamResponse {
 export type ExamPhase = 'answering' | 'grading' | 'review' | 'finished';
 
 export interface ExamState {
-  /** Every card, shuffled once when the exam starts. */
+  /** Every card, arranged once when the exam starts. */
   pool: Card[];
+  /** Shuffled or in the cards' own order; retries follow it too. */
+  cardOrder: StudyOrder;
   batchSize: number;
   /** The current batch is `pool.slice(batchStart, batchStart + batchSize)`. */
   batchStart: number;
-  /** The current batch in play order (reshuffled on retry). */
+  /** The current batch in play order (reshuffled on retry unless sequential). */
   order: Card[];
   phase: ExamPhase;
   /** Position in `order` while answering, or in `gradingQueue` while grading. */
@@ -76,12 +79,18 @@ export type ExamAction =
   /** Ends the exam, from any phase. Cards without a final score are left out. */
   | { type: 'finish' };
 
-export function createExam(cards: readonly Card[], batchSize: number, random?: RandomSource): ExamState {
-  const pool = shuffle(cards, random);
+export function createExam(
+  cards: readonly Card[],
+  batchSize: number,
+  cardOrder: StudyOrder = 'shuffled',
+  random?: RandomSource,
+): ExamState {
+  const pool = arrange(cards, cardOrder, random);
   const size = Math.max(1, Math.floor(batchSize) || 1);
 
   return {
     pool,
+    cardOrder,
     batchSize: size,
     batchStart: 0,
     order: pool.slice(0, size),
@@ -155,7 +164,7 @@ export function examReducer(state: ExamState, action: ExamAction): ExamState {
       const batch = currentBatch(state);
       const responses = { ...state.responses };
       for (const card of batch) delete responses[card.id];
-      return { ...state, responses, order: shuffle(batch, action.random), index: 0, phase: 'answering' };
+      return { ...state, responses, order: arrange(batch, state.cardOrder, action.random), index: 0, phase: 'answering' };
     }
 
     case 'continue': {

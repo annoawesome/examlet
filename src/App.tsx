@@ -35,15 +35,15 @@ function renderRoute(route: Route) {
     case 'edit':
       return <SheetEditorPage sheetId={route.sheetId} topicId={route.topicId} />;
     case 'study':
-      return <StudyPage sheetId={route.sheetId} direction={route.direction} />;
+      return <StudyPage sheetId={route.sheetId} direction={route.direction} order={route.order} />;
     case 'topic':
       return <TopicPage key={route.topicId} topicId={route.topicId} />;
     case 'topicStudy':
-      return <TopicStudyPage topicId={route.topicId} direction={route.direction} exclude={route.exclude} />;
+      return <TopicStudyPage topicId={route.topicId} direction={route.direction} exclude={route.exclude} order={route.order} />;
     case 'exam':
-      return <StudyPage key="exam" mode="exam" sheetId={route.sheetId} direction={route.direction} />;
+      return <StudyPage key="exam" mode="exam" sheetId={route.sheetId} direction={route.direction} order={route.order} />;
     case 'topicExam':
-      return <TopicStudyPage key="exam" mode="exam" topicId={route.topicId} direction={route.direction} exclude={route.exclude} />;
+      return <TopicStudyPage key="exam" mode="exam" topicId={route.topicId} direction={route.direction} exclude={route.exclude} order={route.order} />;
     case 'notFound':
       return (
         <div className="page empty">

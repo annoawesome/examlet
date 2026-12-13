@@ -29,13 +29,31 @@ const grade = (score: 0 | 1 | 2 | 3 | 4): ExamAction => ({ type: 'grade', score 
 
 describe('createExam', () => {
   it('shuffles the pool once and starts on the first batch', () => {
-    const exam = createExam(makeCards(25), 10, seededRandom(1));
+    const exam = createExam(makeCards(25), 10, 'shuffled', seededRandom(1));
 
     expect(exam.pool).toHaveLength(25);
     expect(exam.order).toEqual(exam.pool.slice(0, 10));
     expect(exam.phase).toBe('answering');
     expect(batchNumber(exam)).toBe(1);
     expect(remainingCount(exam)).toBe(15);
+  });
+
+  it('keeps the cards in their order when sequential', () => {
+    const cards = makeCards(25);
+    const exam = createExam(cards, 10, 'sequential', seededRandom(1));
+
+    expect(exam.pool.map((c) => c.id)).toEqual(cards.map((c) => c.id));
+    expect(exam.order.map((c) => c.id)).toEqual(cards.slice(0, 10).map((c) => c.id));
+  });
+
+  it('keeps the batch order on retry when sequential', () => {
+    const cards = makeCards(6);
+    let exam = createExam(cards, 3, 'sequential');
+    exam = run(exam, [skip, skip, skip]);
+    expect(exam.phase).toBe('review');
+
+    exam = examReducer(exam, { type: 'retry', random: seededRandom(9) });
+    expect(exam.order.map((c) => c.id)).toEqual(['card-1', 'card-2', 'card-3']);
   });
 
   it('keeps the batch size at least 1', () => {
@@ -122,7 +140,7 @@ describe('batches', () => {
   }
 
   it('never repeats a card across continues and finishes when the pool runs out', () => {
-    let exam = createExam(makeCards(7), 3, seededRandom(3));
+    let exam = createExam(makeCards(7), 3, 'shuffled', seededRandom(3));
     const seen: string[] = [];
 
     for (;;) {
@@ -143,7 +161,7 @@ describe('batches', () => {
   });
 
   it('retry replaces the batch answers and scores in the overall results', () => {
-    let exam = createExam(makeCards(4), 2, seededRandom(5));
+    let exam = createExam(makeCards(4), 2, 'shuffled', seededRandom(5));
     exam = completeBatch(exam, 4);
     exam = examReducer(exam, { type: 'continue' });
     exam = completeBatch(exam, 0);
